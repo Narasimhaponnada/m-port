@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>m-port</title>
+<style>
+  :root {
+    --bg:#0b0f19; --card:#121826; --raise:#1a2233; --hover:#1d2638; --line:#243047; --fg:#e7ecf5; --muted:#8b95a9;
+    --accent:#3d8bfd; --btn:#2563eb; --btn-hover:#1d4ed8; --accent-fg:#fff; /* --btn is darker so white text clears 4.5:1 */
+    --up:#26c281; --down:#f05a5a; --up-bg:rgba(38,194,129,.14); --down-bg:rgba(240,90,90,.14); --flat-bg:rgba(139,149,169,.14);
+    /* heatmap fills: Finviz-style red → slate → green, ends darkened so white labels stay readable */
+    --tile-up:#1b9c55; --tile-flat:#3a4458; --tile-down:#d23c3c;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; font-variant-numeric:tabular-nums; background:var(--bg); color:var(--fg); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+  .brand { font-size:16px; letter-spacing:.3px; } .brand span { color:var(--accent); }
+  main { padding:20px; display:grid; gap:20px; max-width:1600px; margin:auto; }
+  .col { display:grid; gap:20px; align-content:start; min-width:0; }
+  @media (min-width:1000px) {
+    main { grid-template-columns:minmax(0, 1fr) 440px; }
+    #newsPanel { position:sticky; top:20px; max-height:calc(100vh - 40px); overflow-y:auto; }
+  }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  h2 { margin:0 0 12px; font-size:16px; }
+  button, input { font:inherit; padding:8px 12px; border-radius:6px; border:1px solid var(--line); background:var(--raise); color:var(--fg); }
+  input:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button { cursor:pointer; } button:hover { background:var(--hover); } button:disabled { opacity:.6; cursor:progress; }
+  button.primary { background:var(--btn); border-color:var(--btn); color:var(--accent-fg); font-weight:600; }
+  button.primary:hover { background:var(--btn-hover); } a { color:var(--accent); }
+  #login { max-width:320px; margin:15vh auto; display:grid; gap:10px; }
+  .err { color:var(--down); min-height:1em; }
+  .stats { display:flex; gap:32px; flex-wrap:wrap; } .stats b { display:block; font-size:22px; }
+  #heatmap { display:flex; flex-wrap:wrap; gap:3px; min-height:240px; }
+  .tile { min-width:90px; min-height:80px; padding:8px; border-radius:4px; cursor:pointer; display:flex; flex-direction:column; justify-content:center; color:#fff; }
+  .tile small { opacity:.85; }
+  table { width:100%; border-collapse:collapse; } th, td { padding:8px; text-align:right; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; } tr[data-sym] { cursor:pointer; } tr[data-sym]:hover { background:var(--hover); } th { color:var(--muted); font-weight:500; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .badge { padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .Bullish { background:var(--up-bg); color:var(--up); } .Bearish { background:var(--down-bg); color:var(--down); } .Neutral { background:var(--flat-bg); color:var(--muted); }
+  #news, #news ul { list-style:none; padding:0; } #news ul li { margin:6px 0 6px 12px; } .muted { color:var(--muted); }
+  .day { margin:16px 0; } .dayhead { display:flex; gap:10px; align-items:center; padding-bottom:4px; border-bottom:1px solid var(--line); }
+  #newsmap { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:3px; }
+  #watchForm input:not(:placeholder-shown) { text-transform:uppercase; }
+  .ntile { min-height:58px; padding:6px 8px; border-radius:4px; cursor:pointer; display:flex; flex-direction:column; justify-content:center; color:#fff; }
+  .ntile .star { color:#ffd166; margin-right:3px; }
+  button.x { padding:2px 8px; background:none; border-color:transparent; color:var(--muted); } button.x:hover { color:var(--down); background:var(--down-bg); }
+  .ntile.none { background:var(--raise); color:var(--muted); }
+  .ntile small { opacity:.85; font-size:11px; }
+  .sig { display:inline-block; min-width:38px; text-align:center; margin-right:4px; }
+  #trend svg { display:block; width:100%; } #trend text { fill:var(--muted); font-size:11px; }
+  .tip { position:absolute; pointer-events:none; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; box-shadow:0 4px 16px rgba(0,0,0,.4); font-size:12px; white-space:nowrap; }
+  details { margin-top:8px; } summary { cursor:pointer; }
+  nav { display:inline-flex; gap:14px; margin-left:20px; } nav a { color:var(--muted); text-decoration:none; } nav a:hover { color:var(--fg); } nav a.on { color:var(--fg); box-shadow:inset 0 -2px var(--accent); padding-bottom:2px; }
+  #settings { padding:20px; display:grid; gap:20px; max-width:720px; margin:auto; }
+  #settings label { display:grid; gap:4px; margin:12px 0; } #settings label input:not([type=checkbox]) { max-width:420px; }
+  .row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .src { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line); }
+  .src .key { grid-column:2; }
+  input[role=switch] { appearance:none; width:40px; height:22px; border-radius:11px; background:var(--line); position:relative; cursor:pointer; padding:0; margin:0; }
+  input[role=switch]::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:var(--muted); transition:left .15s; }
+  input[role=switch]:checked { background:var(--up); } input[role=switch]:checked::after { left:21px; background:#fff; }
+  input[role=switch]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  code { background:var(--bg); padding:2px 6px; border-radius:4px; }
+  #usage { display:flex; gap:6px; flex-wrap:wrap; } .chip { font-size:12px; padding:2px 8px; border:1px solid var(--line); border-radius:10px; color:var(--muted); }
+  [hidden] { display:none !important; }
+  .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+</style>
+</head>
+<body>
+<form id="login" class="card" hidden>
+  <h2>Sign in to <span class="brand">m<span>·</span>port</span></h2>
+  <input name="username" placeholder="Username" autocomplete="username" required>
+  <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+  <button class="primary">Login</button>
+  <div class="err" id="loginErr" role="alert"></div>
+</form>
+
+<div id="app" hidden>
+  <header><span><strong class="brand">m<span>·</span>port</strong> <nav><a href="#">Dashboard</a> <a href="#settings">Settings</a></nav></span><span><span id="who" class="muted"></span> <button id="logout">Logout</button></span></header>
+  <main id="dash">
+    <div id="connect" class="card" style="grid-column:1/-1" hidden>
+      <h2>Zerodha not connected</h2>
+      <p class="muted">Kite access tokens expire daily. Connect to load holdings. Add your API key in <a href="#settings">Settings</a> first.</p>
+      <a href="/api/kite/login"><button class="primary">Connect Zerodha</button></a>
+    </div>
+    <div class="col">
+      <div class="card stats" id="stats"></div>
+      <div class="card"><h2>Heatmap <span class="muted">— size: holding value, colour: day change</span></h2><div id="heatmap"></div></div>
+      <div class="card"><h2 id="newsmapTitle">News signal</h2><div id="newsmap"></div>
+        <p class="muted" style="margin:8px 0 0">Colour and label come from the tone of the last 24 hours of headlines; a day name (e.g. Sat) means the stock had nothing newer. ★ marks watchlist stocks. It isn't advice. Click a tile for its news.</p></div>
+      <div class="card"><h2 id="trendTitle">News bias vs price</h2><p id="trendStat" class="muted"></p>
+        <div id="trend" style="position:relative"></div>
+        <details><summary class="muted">Table view</summary><table id="trendTable"></table></details></div>
+      <div class="card"><h2>Holdings</h2><table id="holdings"></table></div>
+      <div class="card"><h2>Watchlist <span class="muted">— stocks you follow for news</span></h2>
+        <form id="watchForm" class="row" style="margin:0 0 12px">
+          <input name="symbol" placeholder="NSE symbol, e.g. IRCTC" aria-label="NSE symbol" autocomplete="off" spellcheck="false" required style="width:260px">
+          <button class="primary">Add</button><span id="watchStatus" class="muted" role="status"></span>
+        </form>
+        <table id="watchlist"></table></div>
+    </div>
+    <aside class="card" id="newsPanel">
+      <div class="row" style="margin:0 0 12px"><button id="pull" class="primary">Pull today's news</button><span id="pullStatus" class="muted" role="status"></span></div>
+      <h2 id="newsTitle">News sentiment <span class="muted">— click a stock</span></h2><div id="usage"></div><ul id="news"></ul></aside>
+  </main>
+
+  <section id="settings" hidden>
+    <form class="card" id="kiteForm">
+      <h2>Zerodha (Kite Connect)</h2>
+      <p class="muted">From <a href="https://developers.kite.trade" target="_blank" rel="noopener">developers.kite.trade</a> → your app. Set the app's Redirect URL to <code id="redirectUrl"></code></p>
+      <label>API key <input name="kite_api_key" autocomplete="off" spellcheck="false"></label>
+      <label>API secret <input name="kite_api_secret" type="password" autocomplete="new-password"></label>
+      <div class="row"><button class="primary">Save</button><a href="/api/kite/login" id="kiteConnect">Connect Zerodha</a><span id="kiteStatus" class="muted" role="status"></span></div>
+    </form>
+
+    <form class="card" id="newsForm">
+      <h2>News</h2>
+      <div id="sources"></div>
+      <label style="display:block">Keep news for <input name="news_retention_days" type="number" min="1" max="365" required style="width:90px"> days</label>
+      <p class="muted" style="margin:0">Older articles are deleted from the database. This also sets how far back news and prices are fetched.</p>
+      <div class="row"><button class="primary">Save</button><span id="newsStatus" class="muted" role="status"></span></div>
+    </form>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const inr = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+const pct = n => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+const cls = n => n >= 0 ? 'up' : 'down';
+const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const api = (path, opts) => fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts }).then(r => r.json());
+
+// Diverging scale clamped at ±max (default ±3% day change): red → grey → green
+const token = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rgb = hex => hex.match(/\w\w/g).map(x => parseInt(x, 16));
+const heat = (v, max = 3) => {
+  const t = Math.max(-1, Math.min(1, v / max)), a = rgb(token('--tile-flat')), b = rgb(token(t >= 0 ? '--tile-up' : '--tile-down'));
+  const k = Math.sqrt(Math.abs(t)); // sqrt so ±1% moves already read as clearly green/red, not slate
+  return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * k))})`;
+};
+
+async function boot() {
+  const { user } = await api('/api/me');
+  $('#login').hidden = !!user; $('#app').hidden = !user;
+  if (user) { $('#who').textContent = user; route(); }
+}
+
+// Hash routing: #settings shows settings, anything else the dashboard.
+function route() {
+  const settings = location.hash === '#settings';
+  $('#dash').hidden = settings; $('#settings').hidden = !settings;
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', (a.hash === '#settings') === settings));
+  settings ? loadSettings() : loadHoldings();
+}
+addEventListener('hashchange', () => !$('#app').hidden && route());
+
+const SOURCES = [
+  { name: 'google', label: 'Google News', note: 'Free, no key, no daily limit' },
+  { name: 'newsapi', label: 'NewsAPI', key: 'newsapi_key', signup: 'https://newsapi.org/register' },
+  { name: 'marketaux', label: 'Marketaux', key: 'marketaux_key', signup: 'https://www.marketaux.com/register' },
+];
+
+async function loadSettings() {
+  const s = await api('/api/settings');
+  if (s.error) return $('#kiteStatus').textContent = s.error;
+  const kf = $('#kiteForm'), nf = $('#newsForm');
+  kf.kite_api_key.value = s.kite_api_key;
+  kf.kite_api_secret.value = '';
+  kf.kite_api_secret.placeholder = s.kite_api_secret_set ? 'Saved. Leave blank to keep' : 'Not set';
+  $('#redirectUrl').textContent = s.redirect_url;
+  $('#kiteStatus').textContent = s.kite_connected ? 'Connected today' : 'Not connected';
+  nf.news_retention_days.value = s.news_retention_days;
+  const usage = Object.fromEntries(s.usage.map(u => [u.name, u]));
+  $('#sources').innerHTML = SOURCES.map(src => {
+    const u = usage[src.name], on = s[`news_${src.name}`] === '1', keySet = src.key && s[`${src.key}_set`];
+    return `<div class="src">
+      <input type="checkbox" role="switch" name="news_${src.name}" id="sw_${src.name}" ${on ? 'checked' : ''} aria-label="${src.label}">
+      <label for="sw_${src.name}" style="margin:0;display:block"><strong>${src.label}</strong>
+        <span class="muted"> · ${u.used}${u.limit ? '/' + u.limit : ''} call${(u.limit ?? u.used) === 1 ? '' : 's'} today${src.note ? ' · ' + src.note : ''}</span></label>
+      ${src.key ? `<label class="key">API key <a href="${src.signup}" target="_blank" rel="noopener" class="muted">(get one free)</a>
+        <input name="${src.key}" type="password" autocomplete="new-password" placeholder="${keySet ? 'Saved. Leave blank to keep' : 'Not set; this source stays off until a key is added'}"></label>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function saveSettings(body, status) {
+  const r = await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
+  $(status).textContent = r.error ?? 'Saved';
+  if (!r.error) loadSettings().then(() => $(status).textContent = 'Saved');
+}
+$('#kiteForm').onsubmit = e => {
+  e.preventDefault();
+  const f = e.target;
+  saveSettings({ kite_api_key: f.kite_api_key.value, kite_api_secret: f.kite_api_secret.value }, '#kiteStatus');
+};
+$('#newsForm').onsubmit = e => {
+  e.preventDefault();
+  const f = e.target, body = { news_retention_days: f.news_retention_days.value };
+  for (const src of SOURCES) {
+    body[`news_${src.name}`] = f[`news_${src.name}`].checked ? '1' : '0';
+    if (src.key) body[src.key] = f[src.key].value;
+  }
+  saveSettings(body, '#newsStatus');
+};
+
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  const r = await api('/api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+  $('#loginErr').textContent = r.error ?? '';
+  if (r.ok) boot();
+};
+$('#logout').onclick = () => api('/api/logout', { method: 'POST' }).then(boot);
+
+async function loadHoldings() {
+  const r = await api('/api/holdings');
+  if (r.error) { $('#stats').textContent = 'Error: ' + r.error; held = []; return loadWatchlist(); }
+  $('#connect').hidden = r.connected;
+  const rows = r.holdings.map(h => ({
+    sym: h.tradingsymbol, qty: h.quantity, avg: h.average_price, ltp: h.last_price,
+    value: h.quantity * h.last_price, invested: h.quantity * h.average_price,
+    pnl: h.pnl, day: h.day_change_percentage ?? 0,
+  })).sort((a, b) => b.value - a.value);
+
+  const value = rows.reduce((s, x) => s + x.value, 0), invested = rows.reduce((s, x) => s + x.invested, 0);
+  const pnl = value - invested;
+  $('#stats').innerHTML = `
+    <div><span class="muted">Current value</span><b>${inr(value)}</b></div>
+    <div><span class="muted">Invested</span><b>${inr(invested)}</b></div>
+    <div><span class="muted">Total P&amp;L</span><b class="${cls(pnl)}">${inr(pnl)} (${pct(invested ? pnl / invested * 100 : 0)})</b></div>
+    ${r.demo ? '<div class="muted">Demo data</div>' : ''}`;
+
+  // ponytail: flex-grow by value approximates a treemap; swap for d3-hierarchy if exact areas matter
+  $('#heatmap').innerHTML = rows.map(x => `
+    <div class="tile" data-sym="${esc(x.sym)}" style="flex-grow:${x.value};background:${heat(x.day)}" title="${esc(x.sym)} ${inr(x.value)}">
+      <strong>${esc(x.sym)}</strong><small>${pct(x.day)}</small></div>`).join('') || '<p class="muted">No holdings</p>';
+
+  $('#holdings').innerHTML = `<tr><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Value</th><th>P&amp;L</th><th>Day</th></tr>` +
+    rows.map(x => `<tr data-sym="${esc(x.sym)}"><td>${esc(x.sym)}</td><td>${x.qty}</td><td>${x.avg.toFixed(2)}</td><td>${x.ltp.toFixed(2)}</td>
+      <td>${inr(x.value)}</td><td class="${cls(x.pnl)}">${inr(x.pnl)}</td><td class="${cls(x.day)}">${pct(x.day)}</td></tr>`).join('');
+
+  held = rows.map(x => x.sym);
+  await loadWatchlist();
+  const first = current && allSymbols().includes(current) ? current : allSymbols()[0];
+  if (first) loadNews(first);
+}
+
+// held: portfolio symbols; watch: watchlist rows. News features cover both.
+let held = [], watch = [], newsBy = {}, current = null;
+const watchOnly = sym => !held.includes(sym);
+const allSymbols = () => [...new Set([...held, ...watch.map(w => w.symbol)])];
+
+const loadNewsMap = () => allSymbols().length
+  ? api('/api/news/summary', { method: 'POST', body: JSON.stringify({ symbols: allSymbols() }) }).then(renderNewsMap)
+  : renderNewsMap({ items: [] });
+
+async function loadWatchlist() {
+  const r = await api('/api/watchlist');
+  watch = Array.isArray(r) ? r : [];
+  renderWatchlist();
+  loadNewsMap();
+}
+
+function renderWatchlist() {
+  const news = sym => {
+    const n = newsBy[sym];
+    return n?.signal ? `<span class="badge sig ${SIG[n.signal]}">${n.signal}</span> <span class="muted">${n.count}${n.asOf ? ' · ' + fmtDay(n.asOf, { weekday: 'short' }) : ''}</span>` : '<span class="muted">—</span>';
+  };
+  $('#watchlist').innerHTML = watch.length
+    ? '<tr><th>Symbol</th><th>Last</th><th>Day</th><th>News</th><th><span class="visually-hidden">Remove</span></th></tr>' + watch.map(w => `
+      <tr data-sym="${esc(w.symbol)}"><td>${esc(w.symbol)}${held.includes(w.symbol) ? ' <span class="muted">(held)</span>' : ''}</td>
+        <td>${w.close?.toFixed(2) ?? '—'}</td><td class="${w.change == null ? 'muted' : cls(w.change)}">${w.change == null ? '—' : pct(w.change)}</td>
+        <td>${news(w.symbol)}</td><td><button class="x" data-unwatch="${esc(w.symbol)}" aria-label="Remove ${esc(w.symbol)}">✕</button></td></tr>`).join('')
+    : '<tr><td class="muted">Nothing here yet. Add a symbol to follow its news.</td></tr>';
+}
+
+$('#watchForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, symbol = f.symbol.value.trim().toUpperCase();
+  $('#watchStatus').textContent = `Adding ${symbol}…`;
+  const r = await api('/api/watchlist', { method: 'POST', body: JSON.stringify({ symbol }) });
+  if (r.error) return $('#watchStatus').textContent = r.error;
+  f.reset();
+  $('#watchStatus').textContent = `Added ${symbol}`;
+  await loadWatchlist();
+  loadNews(symbol);
+};
+
+function renderNewsMap(r) {
+  if (r.error) return $('#newsmap').textContent = r.error;
+  newsBy = Object.fromEntries(r.items.map(x => [x.symbol, x]));
+  renderWatchlist();
+  const star = sym => watchOnly(sym) ? '<span class="star" title="Watchlist">★</span>' : '';
+  $('#newsmapTitle').innerHTML = 'News signal <span class="muted">— last 24 hours, else latest news day</span>';
+  const when = x => x.asOf ? ' · ' + fmtDay(x.asOf, { weekday: 'short' }) : '';
+  $('#newsmap').innerHTML = r.items.map(x => x.signal
+    ? `<div class="ntile" data-sym="${esc(x.symbol)}" style="background:${heat(x.score, 0.2)}" title="${esc(x.symbol)}: score ${x.score.toFixed(3)} from ${x.count} articles ${x.asOf ? 'on ' + fmtDay(x.asOf) + ' (nothing in the last 24h)' : 'in the last 24h'}">
+        <strong>${star(x.symbol)}${esc(x.symbol)}</strong><small>${x.signal} · ${x.count} article${x.count === 1 ? '' : 's'}${when(x)}</small></div>`
+    : `<div class="ntile none" data-sym="${esc(x.symbol)}" title="No articles stored"><strong>${star(x.symbol)}${esc(x.symbol)}</strong><small>No news</small></div>`).join('') || '<p class="muted">No holdings or watchlist stocks yet.</p>';
+}
+
+$('#pull').onclick = async () => {
+  const btn = $('#pull');
+  btn.disabled = true;
+  const symbols = allSymbols();
+  if (!symbols.length) { btn.disabled = false; return $('#pullStatus').textContent = 'Nothing to pull: no holdings or watchlist stocks.'; }
+  $('#pullStatus').textContent = `Pulling news for ${symbols.length} stocks…`;
+  const r = await api('/api/news/pull', { method: 'POST', body: JSON.stringify({ symbols }) });
+  btn.disabled = false;
+  if (r.error) return $('#pullStatus').textContent = r.error;
+  renderNewsMap(r);
+  const fresh = r.items.filter(x => x.count && !x.asOf).length;
+  $('#pullStatus').textContent = `Updated ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · ${fresh}/${r.items.length} stocks have news in the last 24h`;
+  if (current) loadNews(current);
+};
+
+document.addEventListener('click', async e => {
+  const unwatch = e.target.closest('[data-unwatch]')?.dataset.unwatch;
+  if (unwatch) {
+    await api('/api/watchlist/' + encodeURIComponent(unwatch), { method: 'DELETE' });
+    $('#watchStatus').textContent = `Removed ${unwatch}`;
+    return loadWatchlist();
+  }
+  const sym = e.target.closest('[data-sym]')?.dataset.sym;
+  if (sym) loadNews(sym);
+});
+
+const SIG = { Buy: 'Bullish', Sell: 'Bearish', Hold: 'Neutral' };
+const fmtDay = (d, opts = { day: 'numeric', month: 'short' }) => new Date(d).toLocaleDateString('en-IN', { ...opts, timeZone: 'UTC' });
+
+async function loadNews(sym) {
+  current = sym;
+  $('#newsTitle').innerHTML = `News sentiment — ${esc(sym)} <span class="muted">loading…</span>`;
+  const r = await api('/api/news/' + encodeURIComponent(sym));
+  if (r.error) return $('#newsTitle').textContent = `News — ${sym}: ${r.error}`;
+  $('#newsTitle').innerHTML = `News sentiment — ${esc(sym)} <span class="badge ${r.indicator}">${r.indicator}</span> <span class="muted">score ${r.score.toFixed(3)}</span>`;
+  $('#usage').innerHTML = r.usage.map(u => `<span class="chip">${esc(u.name)}: ${u.used}${u.limit ? '/' + u.limit : ''} today</span>`).join('');
+  $('#news').innerHTML = r.days.map(d => `
+    <li class="day"><div class="dayhead"><strong>${fmtDay(d.day, { weekday: 'short', day: 'numeric', month: 'short' })}</strong>
+      <span class="badge ${d.indicator}">${d.indicator}</span><span class="muted">${d.score.toFixed(3)} · ${d.items.length} articles</span></div>
+      <ul>${d.items.map(n => `<li><span class="badge sig ${SIG[n.signal]}" title="headline score ${n.score.toFixed(3)}">${n.signal}</span>
+        <a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+        <span class="muted">— ${esc(n.source || n.provider)}</span></li>`).join('')}</ul></li>`).join('') || '<li class="muted">No news</li>';
+  drawTrend(sym, r.prices, r.days);
+}
+
+// Two panels on one shared date axis (never a dual y-axis): close price on top, daily news sentiment below.
+function drawTrend(sym, prices, days) {
+  $('#trendTitle').textContent = `News bias vs price — ${sym}`;
+  const el = $('#trend'), sent = Object.fromEntries(days.map(d => [d.day, d])), px = Object.fromEntries(prices.map(p => [p.day, p.close]));
+  const known = [...prices.map(p => p.day), ...days.map(d => d.day)].sort();
+  if (!known.length) { el.innerHTML = '<p class="muted">No data</p>'; $('#trendStat').textContent = ''; return; }
+  const cal = [];
+  for (let t = Date.parse(known[0]); t <= Date.parse(known.at(-1)); t += 864e5) cal.push(new Date(t).toISOString().slice(0, 10));
+
+  const W = el.clientWidth || 700, L = 56, R = 12, P1 = 150, GAP = 24, P2 = 90, B = 22, H = P1 + GAP + P2 + B;
+  const bw = (W - L - R) / cal.length, x = i => L + (i + 0.5) * bw;
+  const closes = prices.map(p => p.close), lo = Math.min(...closes), hi = Math.max(...closes), pad = (hi - lo) * 0.08 || 1;
+  const y1 = v => 8 + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (P1 - 8);
+  const smax = Math.max(0.1, ...days.map(d => Math.abs(d.score))), mid = P1 + GAP + P2 / 2, y2 = v => mid - v / smax * (P2 / 2 - 4);
+
+  const line = cal.map((d, i) => px[d] != null ? [x(i), y1(px[d])] : null).filter(Boolean);
+  const bars = cal.map((d, i) => {
+    const s = sent[d]; if (!s) return '';
+    const y = y2(s.score), top = Math.min(y, mid), h = Math.max(1, Math.abs(y - mid));
+    return `<rect x="${x(i) - Math.max(1, bw - 2) / 2}" y="${top}" width="${Math.max(1, bw - 2)}" height="${h}" rx="2" fill="var(--${s.score >= 0 ? 'up' : 'down'})"/>`;
+  }).join('');
+  const ticks = [0, Math.floor(cal.length / 2), cal.length - 1].map(i => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${fmtDay(cal[i])}</text>`).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(sym)} closing price and daily news sentiment">
+    <text x="${L}" y="10">Close (₹)</text>
+    <line x1="${L}" x2="${W - R}" y1="${y1(hi)}" y2="${y1(hi)}" stroke="var(--line)"/><text x="${L - 6}" y="${y1(hi) + 4}" text-anchor="end">${hi.toFixed(0)}</text>
+    <line x1="${L}" x2="${W - R}" y1="${y1(lo)}" y2="${y1(lo)}" stroke="var(--line)"/><text x="${L - 6}" y="${y1(lo) + 4}" text-anchor="end">${lo.toFixed(0)}</text>
+    <polyline points="${line.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <text x="${L}" y="${P1 + GAP - 4}">News sentiment</text>
+    <line x1="${L}" x2="${W - R}" y1="${mid}" y2="${mid}" stroke="var(--muted)" stroke-opacity=".5"/><text x="${L - 6}" y="${mid + 4}" text-anchor="end">0</text>
+    ${bars}${ticks}
+    <line id="xh" y1="0" y2="${P1 + GAP + P2}" stroke="var(--muted)" visibility="hidden"/>
+    <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" id="hit"/></svg><div class="tip" hidden></div>`;
+
+  const tip = el.querySelector('.tip'), xh = el.querySelector('#xh'), svg = el.querySelector('svg');
+  el.querySelector('#hit').onmousemove = e => {
+    const sx = (e.clientX - svg.getBoundingClientRect().left) * W / svg.clientWidth;
+    const i = Math.max(0, Math.min(cal.length - 1, Math.floor((sx - L) / bw))), d = cal[i], s = sent[d];
+    xh.setAttribute('x1', x(i)); xh.setAttribute('x2', x(i)); xh.setAttribute('visibility', 'visible');
+    tip.hidden = false;
+    tip.innerHTML = `<strong>${fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}</strong><br>
+      Close: ${px[d] != null ? '₹' + px[d].toFixed(2) : '<span class="muted">market closed</span>'}<br>
+      News: ${s ? `<span class="badge ${s.indicator}">${s.indicator}</span> ${s.score.toFixed(3)} · ${s.items.length} articles` : '<span class="muted">none</span>'}`;
+    const left = x(i) * svg.clientWidth / W;
+    tip.style.left = Math.min(left + 12, svg.clientWidth - tip.offsetWidth) + 'px'; tip.style.top = '20px';
+  };
+  el.querySelector('#hit').onmouseleave = () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); };
+
+  // Did a Bullish/Bearish news day point the same way as the next trading day's close-to-close move?
+  let hit = 0, n = 0;
+  for (const d of days) {
+    if (d.indicator === 'Neutral') continue;
+    const before = prices.filter(p => p.day <= d.day).at(-1), after = prices.find(p => p.day > d.day);
+    if (!before || !after) continue;
+    n++; if (Math.sign(after.close - before.close) === (d.score > 0 ? 1 : -1)) hit++;
+  }
+  $('#trendStat').textContent = n ? `News direction matched the next trading day's move on ${hit} of ${n} days (${Math.round(hit / n * 100)}%).` : 'Not enough Bullish/Bearish days to compare yet.';
+
+  $('#trendTable').innerHTML = '<tr><th>Date</th><th>Close</th><th>Sentiment</th><th>Articles</th></tr>' + cal.slice().reverse()
+    .filter(d => px[d] != null || sent[d]).map(d => `<tr><td>${fmtDay(d)}</td><td>${px[d]?.toFixed(2) ?? '—'}</td>
+      <td>${sent[d] ? sent[d].indicator + ' ' + sent[d].score.toFixed(3) : '—'}</td><td>${sent[d]?.items.length ?? 0}</td></tr>`).join('');
+}
+
+boot();
+</script>
+</body>
+</html>
